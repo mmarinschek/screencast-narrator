@@ -15,12 +15,27 @@ const configPath = resolve(__dir, "..", "common", "config.json");
 export type { HighlightStyle, ScreenActionTiming } from "./generated/storyboard-types.js";
 export type { RecordingConfig, HighlightConfig } from "./generated/config-types.js";
 
-export { createPresenter, PresenterRestartRequested, DEFAULT_THEME } from "./presenter.js";
+export {
+  createPresenter,
+  PresenterRestartRequested,
+  DEFAULT_THEME,
+  DEFAULT_FINISHED_CARD,
+  runPresentableWalk,
+  fastForwardActive,
+  clearFastForward,
+  formatFailMessage,
+  defaultSignalPrefix,
+  presenterSignalFile,
+  stepManifestFile,
+} from "./presenter.js";
 export type {
   Presenter,
   PresenterContext,
   PresenterOptions,
   PresenterTheme,
+  PresentableWalkOptions,
+  FinishedCard,
+  SignalKind,
   Lang,
   Caption,
 } from "./presenter.js";
