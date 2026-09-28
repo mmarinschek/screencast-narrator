@@ -104,6 +104,10 @@ See **[docs/api.md](docs/api.md)** for:
 - Sample code in **Python**, **Java**, and **TypeScript**
 - Pipeline processing details
 
+The TypeScript client also ships a live presenter bar for walks presented to an
+audience without recording; see **[docs/presenter.md](docs/presenter.md)** and the
+[TypeScript client changelog](api/typescript-client/CHANGELOG.md).
+
 ## Architecture
 
 The pipeline has these stages:
