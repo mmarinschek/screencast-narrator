@@ -108,6 +108,10 @@ export class SharedConfig {
       "-c:v", rec.codec,
       "-preset", rec.preset,
       "-crf", String(rec.crf),
+      // CDP frames follow the window's compositor surface, which can have odd
+      // dimensions; yuv420p/x264 need even ones, so shave a pixel instead of
+      // failing the encode.
+      "-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2",
       "-pix_fmt", rec.pixelFormat,
       "-threads", "1",
       outputFile,

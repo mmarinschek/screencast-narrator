@@ -1,5 +1,20 @@
 # Changelog (TypeScript client)
 
+## 0.6.1
+
+### Fixed
+
+- Recorder: the browser window is enlarged when the compositor surface is smaller than the
+  requested capture size. Chrome's new headless keeps its window chrome inside the window
+  bounds (Chrome 154 delivers 1920x993 for a requested 1920x1080), which downscaled every
+  frame and, with the odd height, failed the x264 encode outright.
+- Recorder: frames whose dimensions are odd are cropped by one pixel instead of failing
+  the encode (`yuv420p`/x264 accept only even dimensions).
+- Recorder: ffmpeg's stderr is captured and included in the error when the encode fails;
+  previously the exit code was all the error carried.
+- Recorder: an ffmpeg that exits before stdin is closed no longer hangs `stop()` forever
+  or crashes the process with an unhandled EPIPE.
+
 ## 0.6.0
 
 Presenter bar brought up to the version used by the IAM e2e suite. Details and the
