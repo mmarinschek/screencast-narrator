@@ -9,8 +9,9 @@ import os
 import re
 import shutil
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from types import MappingProxyType
 
 from screencast_narrator_client.generated.storyboard_types import (
     Model as StoryboardModel,
@@ -37,6 +38,7 @@ def process(
     offline: bool = False,
     debug_overlay: bool | None = None,
     font_size: int | None = None,
+    pronunciations_file: Path | None = None,
 ) -> None:
     storyboard_file = target_dir / "storyboard.json"
     if not storyboard_file.exists():
@@ -56,7 +58,7 @@ def process(
     else:
         tts_backend = tts_backend_factory(language)
     _process_per_narration_videos(
-        target_dir, storyboard_data, tts_backend, debug_overlay, font_size
+        target_dir, storyboard_data, tts_backend, debug_overlay, font_size, pronunciations_file
     )
 
 
@@ -66,6 +68,7 @@ def _process_per_narration_videos(
     tts_backend: TTSBackend,
     debug_overlay: bool | None = None,
     font_size: int | None = None,
+    pronunciations_file: Path | None = None,
 ) -> None:
     audio_dir = target_dir / "narration-audio"
     temp_dir = target_dir / "narration-tmp"
@@ -107,7 +110,7 @@ def _process_per_narration_videos(
         options=StoryboardOptions(voices=voices_map) if voices_map else None,
     )
 
-    _generate_tts_audio(storyboard, audio_dir, tts_backend)
+    _generate_tts_audio(storyboard, audio_dir, tts_backend, _load_pronunciations(pronunciations_file, language))
 
     segment_files: list[Path] = []
     audio_timestamps: list[int] = []
@@ -272,10 +275,36 @@ def _resolve_voice(
 
 
 _PRONOUNCED_RE = re.compile(r'<pronounced\s+as="([^"]+)">([^<]+)</pronounced>')
+_NO_PRONUNCIATIONS: Mapping[str, str] = MappingProxyType({})
 
 
-def _text_for_tts(text: str) -> str:
-    return _PRONOUNCED_RE.sub(r'\1', text)
+def _load_pronunciations(pronunciations_file: Path | None, language: str) -> dict[str, str]:
+    if pronunciations_file is None:
+        return {}
+    by_language = json.loads(pronunciations_file.read_text(encoding="utf-8"))
+    spoken_forms = by_language.get(language, {})
+    for word, spoken in spoken_forms.items():
+        if not isinstance(spoken, str):
+            raise ValueError(f"{pronunciations_file}: the spoken form of '{word}' ({language}) must be text")
+    return spoken_forms
+
+
+def _speak_listed_words(text: str, pronunciations: Mapping[str, str]) -> str:
+    for word in sorted(pronunciations, key=len, reverse=True):
+        spoken = pronunciations[word]
+        text = re.sub(rf"(?<!\w){re.escape(word)}(?!\w)", lambda _match, spoken=spoken: spoken, text, flags=re.IGNORECASE)
+    return text
+
+
+def _text_for_tts(text: str, pronunciations: Mapping[str, str] = _NO_PRONUNCIATIONS) -> str:
+    spoken_parts: list[str] = []
+    position = 0
+    for tag in _PRONOUNCED_RE.finditer(text):
+        spoken_parts.append(_speak_listed_words(text[position : tag.start()], pronunciations))
+        spoken_parts.append(tag.group(1))
+        position = tag.end()
+    spoken_parts.append(_speak_listed_words(text[position:], pronunciations))
+    return "".join(spoken_parts)
 
 
 def _text_for_display(text: str) -> str:
@@ -288,7 +317,12 @@ def _resolve_text(narration: StoryboardNarration, language: str) -> str:
     return narration.text or ""
 
 
-def _generate_tts_audio(storyboard: StoryboardModel, audio_dir: Path, tts_backend: TTSBackend) -> None:
+def _generate_tts_audio(
+    storyboard: StoryboardModel,
+    audio_dir: Path,
+    tts_backend: TTSBackend,
+    pronunciations: Mapping[str, str] = _NO_PRONUNCIATIONS,
+) -> None:
     voice_assignments = _build_voice_assignments(storyboard, tts_backend)
     for i, narration in enumerate(storyboard.narrations):
         raw_text = _resolve_text(narration, storyboard.language)
@@ -297,7 +331,7 @@ def _generate_tts_audio(storyboard: StoryboardModel, audio_dir: Path, tts_backen
         wav_file = audio_dir / _segment_name(i)
         if not wav_file.exists():
             voice = _resolve_voice(narration, voice_assignments)
-            tts_backend.generate(_text_for_tts(raw_text), wav_file, voice=voice)
+            tts_backend.generate(_text_for_tts(raw_text, pronunciations), wav_file, voice=voice)
 
 
 def _fmt_srt_time(ms: int) -> str:
@@ -545,6 +579,13 @@ def main() -> None:
         default=None,
         help="TTS backend (default: edge, or kokoro with --offline; gemini needs GEMINI_API_KEY)",
     )
+    parser.add_argument(
+        "--pronunciations",
+        type=Path,
+        default=None,
+        help='JSON file of spoken forms per language, e.g. {"en": {"idpulse": "eye-dee-pulse"}}; '
+        "used for the audio only, subtitles keep the written word",
+    )
     parser.add_argument("target_dir", type=Path, help="recording output directory with storyboard.json")
     parsed = parser.parse_args()
 
@@ -555,6 +596,7 @@ def main() -> None:
         offline=parsed.offline,
         debug_overlay=parsed.debug_overlay,
         font_size=parsed.font_size,
+        pronunciations_file=parsed.pronunciations,
     )
 
 

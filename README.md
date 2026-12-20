@@ -88,6 +88,10 @@ screencast-narrator /path/to/recording-output/
 #                                      (gemini reads GEMINI_API_KEY or GOOGLE_API_KEY)
 #   --debug-overlay                    burn narration timing overlay into the video
 #   --font-size N                      debug overlay font size
+#   --pronunciations FILE              JSON file of spoken forms per language, for the audio only:
+#                                      {"en": {"idpulse": "eye-dee-pulse"}, "de": {"idpulse": "Eidipals"}}
+#                                      Whole words, any case; subtitles keep the written word.
+#                                      A <pronounced as="..."> tag in the text takes precedence.
 ```
 
 The directory must contain:
