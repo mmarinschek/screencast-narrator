@@ -6,6 +6,7 @@ import { chromium, type Browser, type Page } from "playwright";
 import {
   clearFastForward,
   createPresenter,
+  DEFAULT_LABELS,
   fastForwardActive,
   formatFailMessage,
   presenterSignalFile,
@@ -13,7 +14,7 @@ import {
   runPresentableWalk,
   stepManifestFile,
   type PresenterOptions,
-} from "../src/presenter.js";
+} from "../src/index.js";
 
 const ID = "__sn_presenter";
 
@@ -65,6 +66,17 @@ async function waitForPart(suffix: string, contains: string): Promise<void> {
       return (host?._sr?.getElementById(id + suffix)?.textContent ?? "").includes(contains);
     },
     { id: ID, suffix, contains },
+  );
+}
+
+async function control(controlId: string): Promise<{ text: string; tooltip: string } | null> {
+  return page.evaluate(
+    ({ id, controlId }) => {
+      const host = document.getElementById(id) as (HTMLElement & { _sr?: ShadowRoot }) | null;
+      const el = host?._sr?.getElementById(controlId);
+      return el ? { text: el.textContent ?? "", tooltip: el.title } : null;
+    },
+    { id: ID, controlId },
   );
 }
 
@@ -413,5 +425,188 @@ describe("runPresentableWalk", () => {
     expect(await page.textContent("#__sn_finished_card")).toContain("Fertig");
     await page.click("#__sn_finished_ack");
     await done;
+  });
+});
+
+describe("labels", () => {
+  const en = DEFAULT_LABELS.en;
+  const de = DEFAULT_LABELS.de;
+  const failure = { en: "the menu shows no EUR", de: "das Menü zeigt kein EUR" };
+
+  it("paints the failure bar in the language the EN/DE button selected", async () => {
+    const p = await present({ lang: "en" });
+    const beat = p.beat({ en: "Open the menu", de: "Menü öffnen" });
+    await waitForPart("_bar", en.ready);
+    await press("__p_lang");
+    await waitForPart("_bar", "Menü öffnen");
+    await press("__p_next");
+    await beat;
+
+    const choice = p.beatFailed(failure);
+    await waitForPart("_bar", failure.de);
+
+    expect((await part("_bar"))!.text).toContain("Schritt 1 fehlgeschlagen");
+    expect((await control("__p_retry"))!.text).toBe(de.retry);
+    expect((await control("__p_skip"))!.text).toBe(de.skip);
+    expect((await control("__p_restart"))!.text).toBe(de.restart);
+    await press("__p_skip");
+    expect(await choice).toBe("skip");
+  });
+
+  it("paints the retrying bar in the current language", async () => {
+    const p = await present({ lang: "de" });
+
+    await p.beatRetrying(failure);
+
+    const bar = (await part("_bar"))!.text;
+    expect(bar).toContain(failure.de);
+    expect(bar).toContain(de.retrying);
+    expect(await control("__p_retry")).toBeNull();
+  });
+
+  it("shows a plain failure text as it is", async () => {
+    const p = await present();
+
+    const choice = p.beatFailed("boom");
+    await waitForPart("_bar", "boom");
+
+    expect((await part("_bar"))!.text).toContain(en.beatFailed);
+    expect((await control("__p_retry"))!.text).toBe(en.retry);
+    expect((await control("__p_skip"))!.text).toBe(en.skip);
+    expect((await control("__p_restart"))!.text).toBe(en.restart);
+    await press("__p_skip");
+    expect(await choice).toBe("skip");
+  });
+
+  it("switches the bar's and the title card's labels with the language", async () => {
+    const p = await present({ lang: "de" });
+
+    const title = p.title({ en: "Demo", de: "Vorführung" });
+    await waitForPart("_card", "Vorführung");
+    expect((await control("__p_next"))!.text).toBe(de.start);
+    await press("__p_lang");
+    await waitForPart("_card", "Demo");
+    expect((await control("__p_next"))!.text).toBe(en.start);
+    await press("__p_next");
+    await title;
+
+    const beat = p.beat("x");
+    await waitForPart("_bar", en.ready);
+    expect((await control("__p_next"))!.text).toBe(en.next);
+    expect((await control("__p_play"))!.text).toBe(en.play);
+    expect((await control("__p_restart"))!.text).toBe(en.restart);
+    expect((await part("_top"))!.text).toContain(`${en.step} 1`);
+    await press("__p_next");
+    await beat;
+  });
+
+  it("switches the closing card's button with the language", async () => {
+    const p = await present({ lang: "de" });
+    const closing = p.closing({ en: "Thanks", de: "Danke" });
+    await waitForPart("_card", "Danke");
+    expect((await control("__p_next"))!.text).toBe(de.endDemo);
+    await press("__p_lang");
+    await waitForPart("_card", "Thanks");
+    expect((await control("__p_next"))!.text).toBe(en.endDemo);
+    await press("__p_next");
+    await closing;
+  });
+
+  it("takes the caller's labels over the defaults, per language", async () => {
+    const p = await present({ lang: "de", labels: { de: { next: "▶ Los" } } });
+
+    const beat = p.beat("x");
+    await waitForPart("_bar", de.ready);
+
+    expect((await control("__p_next"))!.text).toBe("▶ Los");
+    expect((await control("__p_play"))!.text).toBe(de.play);
+    expect((await control("__p_restart"))!.text).toBe(de.restart);
+    expect((await part("_top"))!.text).toContain(`${de.step} 1`);
+    await press("__p_lang");
+    await waitForPart("_bar", en.ready);
+    expect((await control("__p_next"))!.text).toBe(en.next);
+    await press("__p_next");
+    await beat;
+  });
+
+  it("offers every label in both languages", () => {
+    expect(Object.keys(de).sort()).toEqual(Object.keys(en).sort());
+    for (const lang of ["en", "de"] as const) {
+      for (const text of Object.values(DEFAULT_LABELS[lang])) expect(text.trim()).not.toBe("");
+    }
+  });
+
+  it("labels the status chip and the drawer in the current language", async () => {
+    const p = await present({ lang: "de" });
+    let chipDuringAction = "";
+    const beat = p.beat("x", async () => {
+      chipDuringAction = (await part("_bar"))!.text;
+    });
+    await waitForPart("_bar", de.ready);
+
+    expect(chipDuringAction).toContain(de.stepRunning);
+    expect(await control("__p_ff")).toEqual({ text: de.goToStep, tooltip: de.goToStepHint });
+    expect((await control("__p_ff_sel"))!.tooltip).toBe(de.stepSelectHint);
+    expect((await control("__p_ff_sel"))!.text).toContain(de.stepSelect);
+    expect((await control("__p_newtab"))!.text).toBe(de.newTab);
+    await press("__p_next");
+    await beat;
+  });
+
+  it("labels the Pause button in the current language", async () => {
+    const p = await present({ lang: "de", autoPlay: true, autoAdvanceMs: 60_000 });
+    const beat = p.beat("x");
+    await waitForPart("_bar", de.ready);
+    expect((await control("__p_pause"))!.text).toBe(de.pause);
+    await press("__p_next");
+    await beat;
+  });
+
+  it("names the target step on the status chip during a fast-forward", async () => {
+    const p = await present({ lang: "de" });
+    const first = p.beat("One");
+    await waitForPart("_bar", de.ready);
+    await setFlag("__pFF", 3);
+    await first;
+    let chipDuringSecond = "";
+    await p.beat("Two", async () => {
+      chipDuringSecond = (await part("_bar"))!.text;
+    });
+    expect(chipDuringSecond).toContain("Vorlauf bis Schritt 3…");
+    const third = p.beat("Three");
+    await waitForPart("_bar", de.ready);
+    await press("__p_next");
+    await third;
+  });
+
+  it("names the beat in the failure bar's head, failed and retrying", async () => {
+    const p = await present({ lang: "de" });
+    let retryingHead = "";
+    const beat = p.beat("x", async () => {
+      const choice = p.beatFailed("boom");
+      await waitForPart("_bar", "Schritt 1 fehlgeschlagen");
+      await press("__p_retry");
+      expect(await choice).toBe("retry");
+      await p.beatRetrying("boom");
+      retryingHead = (await part("_bar"))!.text;
+      await p.repaintCaption();
+    });
+    await waitForPart("_bar", de.ready);
+    expect(retryingHead).toContain("Schritt 1 wird wiederholt…");
+    await press("__p_next");
+    await beat;
+  });
+
+  it("arms and confirms ⟲ Restart in the current language", async () => {
+    const p = await present({ lang: "de" });
+    const beat = p.beat("x");
+    await waitForPart("_bar", de.ready);
+
+    await press("__p_restart");
+    expect((await control("__p_restart"))!.text).toBe(de.restartConfirm);
+    await press("__p_restart");
+
+    await expect(beat).rejects.toBeInstanceOf(PresenterRestartRequested);
+    expect((await control("__p_restart"))!.text).toBe(de.restarting);
   });
 });

@@ -80,6 +80,30 @@ manifest file `<signalPrefix>-steplabels-<shotPrefix>.json`, so it survives rest
 | `actorRefreshMs` | `3000` | Minimum interval between `actor` calls. |
 | `onBeatEnd` | none | Runs after ▶ Next, before the beat's bar is removed. |
 | `failFast` | `false` | `runRecoverable` rethrows instead of showing the failure bar. |
+| `labels` | `DEFAULT_LABELS` | Texts of the bars and cards per language: `{ en?: Partial<PresenterLabels>, de?: Partial<PresenterLabels> }`, merged over the defaults. |
+
+## Labels
+
+The bars and the cards take their own texts from `labels[lang]`, so the EN/DE button
+switches them together with the captions. `DEFAULT_LABELS` contains every key in `en`
+and `de`. `{n}` in a text is replaced by the step number.
+
+| Keys | Where |
+| --- | --- |
+| `step` | Top bar (`Step N`). |
+| `next`, `ready`, `stepRunning`, `fastForward` (`{n}`) | Bottom bar: ▶ Next and the status chip. |
+| `play`, `pause`, `goToStep`, `goToStepHint`, `stepSelect`, `stepSelectHint`, `restart`, `restartConfirm`, `restarting`, `newTab` | Drawer. |
+| `beatFailed`, `beatFailedAt` (`{n}`), `retrying`, `retryingAt` (`{n}`), `retry`, `skip` | Failure bar. |
+| `start`, `endDemo` | Buttons of the title and agenda cards and of the closing card. |
+
+```typescript
+const p = await createPresenter(page, { lang: "de", labels: { de: { next: "▶ Los" } } });
+```
+
+`beatFailed` and `beatRetrying` accept a `Caption`: a plain string, or `{ en, de }` to
+show the failure text in the current language. The restart card and the finished card
+of `runPresentableWalk` are not part of `labels`; their texts are passed as
+`restartMessage` and `finishedCard`.
 
 ## Presenter methods
 

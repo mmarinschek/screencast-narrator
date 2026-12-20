@@ -19,6 +19,7 @@ export {
   createPresenter,
   PresenterRestartRequested,
   DEFAULT_THEME,
+  DEFAULT_LABELS,
   DEFAULT_FINISHED_CARD,
   runPresentableWalk,
   fastForwardActive,
@@ -31,6 +32,7 @@ export {
 export type {
   Presenter,
   PresenterContext,
+  PresenterLabels,
   PresenterOptions,
   PresenterTheme,
   PresentableWalkOptions,

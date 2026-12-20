@@ -114,7 +114,114 @@ export interface PresenterOptions {
    * Set it for unattended runs, where nobody can press Retry or Skip.
    */
   failFast?: boolean;
+  /**
+   * Overrides of the bar's own labels per language, merged over {@link DEFAULT_LABELS}.
+   * The EN⇌DE button switches them together with the captions.
+   */
+  labels?: { [L in Lang]?: Partial<PresenterLabels> };
 }
+
+/**
+ * The bars' and the cards' own texts, in one language. `{n}` in a text is replaced by
+ * the step number.
+ */
+export interface PresenterLabels {
+  /** Prefix of the beat counter ("Step 3"). */
+  step: string;
+  next: string;
+  play: string;
+  pause: string;
+  restart: string;
+  /** The armed Restart button, before the second click. */
+  restartConfirm: string;
+  /** The Restart button after the second click. */
+  restarting: string;
+  /** The advance button of the title and the agenda card. */
+  start: string;
+  /** The closing card's advance button. */
+  endDemo: string;
+  /** Status chip while the walk waits for the presenter. */
+  ready: string;
+  /** Status chip while a beat's action runs. */
+  stepRunning: string;
+  /** Status chip while a fast-forward to step `{n}` is armed. */
+  fastForward: string;
+  goToStep: string;
+  /** Tooltip of the go-to-step button. */
+  goToStepHint: string;
+  /** Empty entry of the go-to-step dropdown. */
+  stepSelect: string;
+  /** Tooltip of the go-to-step dropdown. */
+  stepSelectHint: string;
+  newTab: string;
+  /** Head of the failure bar when no beat has started yet. */
+  beatFailed: string;
+  /** Head of the failure bar for beat `{n}`. */
+  beatFailedAt: string;
+  /** Head of the failure bar while an action re-runs and no beat has started yet. */
+  retrying: string;
+  /** Head of the failure bar while the action of beat `{n}` re-runs. */
+  retryingAt: string;
+  retry: string;
+  skip: string;
+}
+
+// WHY U+25AE and not U+23F8 for Pause: minimal Linux font stacks lack Miscellaneous
+// Technical, so ⏸ renders as a box; Geometric Shapes (like ▶) is covered.
+export const DEFAULT_LABELS: Readonly<Record<Lang, Readonly<PresenterLabels>>> = {
+  en: {
+    step: "Step",
+    next: "▶ Next",
+    play: "▶▶ Play",
+    pause: "▮▮ Pause",
+    restart: "⟲ Restart",
+    restartConfirm: "⟲ Sure? Restart!",
+    restarting: "Restarting…",
+    start: "▶ Start",
+    endDemo: "■ End demo",
+    ready: "Ready for ▶ Next",
+    stepRunning: "Step running…",
+    fastForward: "Fast-forward to step {n}…",
+    goToStep: "⇉ Go to step",
+    goToStepHint:
+      "Fast-forward: replays to the step at full speed; a step at or before the current one restarts on fresh data first",
+    stepSelect: "Step…",
+    stepSelectHint: "Jump to a step you have already reached",
+    newTab: "↗ New tab",
+    beatFailed: "Beat failed",
+    beatFailedAt: "Beat {n} failed",
+    retrying: "Retrying…",
+    retryingAt: "Retrying beat {n}…",
+    retry: "⟳ Retry",
+    skip: "▶ Skip & continue",
+  },
+  de: {
+    step: "Schritt",
+    next: "▶ Weiter",
+    play: "▶▶ Abspielen",
+    pause: "▮▮ Pause",
+    restart: "⟲ Neustart",
+    restartConfirm: "⟲ Sicher? Neustart!",
+    restarting: "Neustart…",
+    start: "▶ Start",
+    endDemo: "■ Demo beenden",
+    ready: "Bereit für ▶ Weiter",
+    stepRunning: "Schritt läuft…",
+    fastForward: "Vorlauf bis Schritt {n}…",
+    goToStep: "⇉ Zu Schritt",
+    goToStepHint:
+      "Vorlauf: spielt in voller Geschwindigkeit bis zum Schritt; für einen Schritt bis und mit dem aktuellen wird zuerst mit frischen Daten neu gestartet",
+    stepSelect: "Schritt…",
+    stepSelectHint: "Zu einem bereits erreichten Schritt springen",
+    newTab: "↗ Neuer Tab",
+    beatFailed: "Schritt fehlgeschlagen",
+    beatFailedAt: "Schritt {n} fehlgeschlagen",
+    retrying: "Wird wiederholt…",
+    retryingAt: "Schritt {n} wird wiederholt…",
+    retry: "⟳ Wiederholen",
+    skip: "▶ Überspringen & weiter",
+  },
+};
 
 export const DEFAULT_THEME: PresenterTheme = {
   barBg: "#1d3a5c",
@@ -157,10 +264,13 @@ export interface Presenter {
   closing(title: Caption, subtitle?: Caption): Promise<void>;
   /** Opening card with a numbered list of the points the walk covers. */
   agenda(title: Caption, subtitle: Caption, points: readonly Caption[]): Promise<void>;
-  /** Show a red failure bar for a failed beat action; resolves with the presenter's choice. */
-  beatFailed(message: string): Promise<"retry" | "skip">;
+  /**
+   * Show a red failure bar for a failed beat action, in the language the EN⇌DE button
+   * last selected; resolves with the presenter's choice.
+   */
+  beatFailed(message: Caption): Promise<"retry" | "skip">;
   /** Repaint the failure bar in a running "Retrying" state while the beat's action re-runs. */
-  beatRetrying(message: string): Promise<void>;
+  beatRetrying(message: Caption): Promise<void>;
   /**
    * Repaint the caption bar of the beat currently on screen without advancing the step,
    * e.g. after a failure between beats was retried or skipped.
@@ -294,18 +404,24 @@ interface ButtonLook {
   pad?: string;
   extra?: string;
   disabled?: boolean;
+  tooltip?: string;
 }
 
-function button(id: string, label: string, look: ButtonLook): string {
+function button(id: string, text: string, look: ButtonLook): string {
   return (
     `<button id="${id}"` +
     (look.flag ? ` data-pflag="${look.flag}"` : "") +
+    (look.tooltip ? ` title="${esc(look.tooltip)}"` : "") +
     (look.disabled ? " disabled" : "") +
     ` style="cursor:${look.disabled ? "default" : "pointer"};pointer-events:auto;border:none;border-radius:9px;` +
     `padding:${look.pad ?? "12px 20px"};font-size:14px;font-weight:700;background:${look.bg};color:#fff;${look.extra ?? ""}">` +
-    label +
+    esc(text) +
     "</button>"
   );
+}
+
+function withStep(text: string, step: number): string {
+  return text.replace("{n}", String(step));
 }
 
 function contextButtons(contexts: PresenterContext[], activeIndex: number, activeBorder: string, activeBg: string): string {
@@ -335,10 +451,13 @@ function langButton(lang: Lang, pad = "8px 12px"): string {
   });
 }
 
-const RESTART_BUTTON = button("__p_restart", "&#10226; Restart", { bg: "transparent", pad: "12px 14px", extra: OUTLINE });
+function restartButton(labels: PresenterLabels): string {
+  return button("__p_restart", labels.restart, { bg: "transparent", pad: "12px 14px", extra: OUTLINE });
+}
 
 interface BarModel {
   theme: PresenterTheme;
+  labels: PresenterLabels;
   overlayId: string;
   step: number;
   caption: string;
@@ -362,10 +481,10 @@ function statusChip(m: BarModel): string {
     '<span style="display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:160px;' +
     `padding:9px 14px;border-radius:9px;font-size:13px;font-weight:600;white-space:nowrap;${look}">${inner}</span>`;
   const busyLook = `border:1px solid ${m.theme.accent};background:rgba(255,255,255,.06);color:#fff`;
-  if (m.fastForwardTo !== null) return shell(`${spinner}Fast-forward to step ${m.fastForwardTo}&#8230;`, busyLook);
-  if (m.busy) return shell(`${spinner}Step running&#8230;`, busyLook);
+  if (m.fastForwardTo !== null) return shell(spinner + esc(withStep(m.labels.fastForward, m.fastForwardTo)), busyLook);
+  if (m.busy) return shell(spinner + esc(m.labels.stepRunning), busyLook);
   return shell(
-    `<span style="width:10px;height:10px;flex:none;border-radius:50%;background:${READY_GREEN}"></span>Ready for &#9654; Next`,
+    `<span style="width:10px;height:10px;flex:none;border-radius:50%;background:${READY_GREEN}"></span>` + esc(m.labels.ready),
     "border:1px solid rgba(255,255,255,.25);background:rgba(63,167,111,.14);color:#8fe0b0",
   );
 }
@@ -374,17 +493,18 @@ function stepPicker(m: BarModel): string {
   const field = "border:1px solid rgba(255,255,255,.35);border-radius:9px;color:#fff;";
   return (
     '<span style="display:flex;align-items:center;gap:8px">' +
-    '<select id="__p_ff_sel" title="Jump to a step you have already reached" style="pointer-events:auto;' +
+    `<select id="__p_ff_sel" title="${esc(m.labels.stepSelectHint)}" style="pointer-events:auto;` +
     `max-width:240px;padding:10px 8px;${field}background:rgba(255,255,255,.10);font-size:13px;font-weight:600">` +
-    '<option value="">Step…</option>' +
+    `<option value="">${esc(m.labels.stepSelect)}</option>` +
     m.stepLabels.map((s) => `<option value="${s.n}" style="color:#111">${s.n} — ${esc(s.label)}</option>`).join("") +
     "</select>" +
     '<input id="__p_ff_n" type="number" min="1" placeholder="#" style="pointer-events:auto;' +
     `width:56px;padding:10px 8px;${field}background:rgba(255,255,255,.08);font-size:14px;font-weight:700;text-align:center">` +
-    button("__p_ff", "&#8649; Go to step", {
+    button("__p_ff", m.labels.goToStep, {
       bg: "transparent",
       pad: "12px 14px",
       extra: OUTLINE,
+      tooltip: m.labels.goToStepHint,
     }) +
     "</span>"
   );
@@ -401,14 +521,14 @@ function renderBar(m: BarModel, expanded: boolean): string {
     statusChip(m) +
     // WHY disabled while the walk drives the UI: a press mid-drive lands against a page the
     // walk is still building. A disabled button still absorbs the click.
-    button("__p_next", "&#9654; Next", {
+    button("__p_next", m.labels.next, {
       bg: locked ? LOCKED_BG : m.theme.accent,
       flag: "__pAdv",
       pad: "12px 24px",
       extra: `font-size:15px;color:${locked ? "rgba(255,255,255,.5)" : m.theme.accentText}`,
       disabled: locked,
     }) +
-    button("__p_expand", expanded ? "&#9660;" : "&#9650;", {
+    button("__p_expand", expanded ? "▼" : "▲", {
       bg: "transparent",
       pad: "12px 12px",
       extra: OUTLINE + "font-size:12px",
@@ -422,14 +542,12 @@ function renderBar(m: BarModel, expanded: boolean): string {
     'border-radius:12px;box-shadow:0 -6px 26px rgba(0,0,0,.30);pointer-events:auto">' +
     contextButtons(m.contexts, m.activeIndex, m.theme.accent, m.theme.accent) +
     (m.monolingual ? "" : langButton(m.lang)) +
-    // WHY U+25AE and not U+23F8 for Pause: minimal Linux font stacks lack Miscellaneous
-    // Technical, so ⏸ renders as a box; Geometric Shapes (like ▶) is covered.
     (m.playing
-      ? button("__p_pause", "&#9646;&#9646; Pause", { bg: m.theme.playBg, flag: "__pPause" })
-      : button("__p_play", "&#9654;&#9654; Play", { bg: m.theme.playBg, flag: "__pPlay" })) +
+      ? button("__p_pause", m.labels.pause, { bg: m.theme.playBg, flag: "__pPause" })
+      : button("__p_play", m.labels.play, { bg: m.theme.playBg, flag: "__pPlay" })) +
     stepPicker(m) +
-    RESTART_BUTTON +
-    button("__p_newtab", "&#8599; New tab", { bg: "transparent", pad: "12px 14px", extra: OUTLINE }) +
+    restartButton(m.labels) +
+    button("__p_newtab", m.labels.newTab, { bg: "transparent", pad: "12px 14px", extra: OUTLINE }) +
     "</div>";
   return (
     "<style>@keyframes __pspin{to{transform:rotate(360deg)}}</style>" +
@@ -444,7 +562,7 @@ function renderBar(m: BarModel, expanded: boolean): string {
 function renderTopBar(m: BarModel): string {
   return (
     '<span style="font:700 14px ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:' +
-    `${m.theme.stepColor};white-space:nowrap">Step ${m.step}</span>` +
+    `${m.theme.stepColor};white-space:nowrap">${esc(m.labels.step)} ${m.step}</span>` +
     (m.useCase
       ? '<span style="font-size:19px;font-weight:600;line-height:1.3;color:#fff;white-space:nowrap;overflow:hidden;' +
         `text-overflow:ellipsis;max-width:44vw">${esc(m.useCase)}</span>`
@@ -456,6 +574,7 @@ function renderTopBar(m: BarModel): string {
 }
 
 interface FailBarModel {
+  labels: PresenterLabels;
   step: number;
   caption: string;
   message: string;
@@ -467,12 +586,12 @@ interface FailBarModel {
 }
 
 function renderFailBar(m: FailBarModel): string {
-  const label = m.retrying
-    ? m.step > 0 ? `Retrying beat ${m.step}&#8230;` : "Retrying&#8230;"
-    : m.step > 0 ? `Beat ${m.step} failed` : "Beat failed";
+  const head = m.retrying
+    ? m.step > 0 ? withStep(m.labels.retryingAt, m.step) : m.labels.retrying
+    : m.step > 0 ? withStep(m.labels.beatFailedAt, m.step) : m.labels.beatFailed;
   return (
     '<span style="font:600 12px ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:' +
-    `${m.retrying ? RETRYING_LABEL : FAIL_LABEL};white-space:nowrap">${label}</span>` +
+    `${m.retrying ? RETRYING_LABEL : FAIL_LABEL};white-space:nowrap">${esc(head)}</span>` +
     // WHY min-width:0 + overflow-wrap: a flex item will not shrink below its longest
     // unbreakable token, and a long locator pushed Retry / Skip off screen. The span is
     // selectable so the presenter can copy the error out.
@@ -484,9 +603,9 @@ function renderFailBar(m: FailBarModel): string {
       ? ""
       : contextButtons(m.contexts, m.activeIndex, FAIL_LABEL, FAIL_CTX_ACTIVE_BG) +
         (m.monolingual ? "" : langButton(m.lang)) +
-        RESTART_BUTTON +
-        button("__p_retry", "&#10227; Retry", { bg: "#3a5a7c", flag: "__pRetry", pad: "12px 22px" }) +
-        button("__p_skip", "&#9654; Skip &amp; continue", { bg: FAIL_SKIP_BG, flag: "__pSkip", pad: "12px 22px" }))
+        restartButton(m.labels) +
+        button("__p_retry", m.labels.retry, { bg: "#3a5a7c", flag: "__pRetry", pad: "12px 22px" }) +
+        button("__p_skip", m.labels.skip, { bg: FAIL_SKIP_BG, flag: "__pSkip", pad: "12px 22px" }))
   );
 }
 
@@ -529,7 +648,7 @@ function renderCard(m: CardModel): string {
       : "") +
     '<div style="display:flex;gap:12px;margin-top:12px">' +
     (m.monolingual ? "" : langButton(m.lang, "12px 18px")) +
-    button("__p_next", esc(m.nextLabel), {
+    button("__p_next", m.nextLabel, {
       bg: m.theme.accent,
       flag: "__pAdv",
       pad: "13px 28px",
@@ -548,6 +667,8 @@ interface MountArgs {
   topStyle: string;
   resetFlags: string[];
   armedBg: string;
+  restartConfirm: string;
+  restarting: string;
   stage: {
     toastSelector: string;
     stickyTopSelector: string | null;
@@ -632,12 +753,12 @@ function mountInPage(a: MountArgs): void {
     restartBtn.onclick = () => {
       if (armed) {
         if (disarmTimer !== undefined) clearTimeout(disarmTimer);
-        restartBtn.textContent = "Restarting…";
+        restartBtn.textContent = a.restarting;
         w.__pRestart = true;
         return;
       }
       armed = true;
-      restartBtn.textContent = "⟲ Sure? Restart!";
+      restartBtn.textContent = a.restartConfirm;
       restartBtn.style.background = a.armedBg;
       restartBtn.style.border = "1px solid " + a.armedBg;
       disarmTimer = setTimeout(() => {
@@ -676,8 +797,6 @@ function mountInPage(a: MountArgs): void {
     // WHY the draft mirror: the bar is rebuilt on every repaint, which would eat digits mid-typing.
     ffInput.value = typeof w.__pFFDraft === "string" ? (w.__pFFDraft as string) : "";
     ffInput.oninput = () => (w.__pFFDraft = ffInput.value);
-    ffBtn.title =
-      "Fast-forward: replays to the step at full speed; a step at or before the current one restarts on fresh data first";
     ffBtn.onclick = () => void armStep(ffInput.value);
     // WHY stopPropagation: keystrokes would bubble out of the shadow host into app hotkeys.
     ffInput.onkeydown = (e) => {
@@ -717,6 +836,10 @@ export async function createPresenter(page: Page, opts: PresenterOptions = {}): 
     toastSelector: opts.toastViewportSelector ?? DEFAULT_TOAST_SELECTOR,
     stickyTopSelector: opts.stickyTopSelector ?? null,
     hiddenSelectors: opts.hiddenSelectors ?? [],
+  };
+  const labels: Record<Lang, PresenterLabels> = {
+    en: { ...DEFAULT_LABELS.en, ...opts.labels?.en },
+    de: { ...DEFAULT_LABELS.de, ...opts.labels?.de },
   };
   let lang: Lang = opts.lang ?? "en";
   let autoPlay = opts.autoPlay ?? false;
@@ -831,8 +954,15 @@ export async function createPresenter(page: Page, opts: PresenterOptions = {}): 
       .finally(() => (actorInFlight = false));
   }
 
-  async function mount(args: Omit<MountArgs, "id" | "armedBg" | "stage">): Promise<void> {
-    await page.evaluate(mountInPage, { ...args, id: overlayId, armedBg: theme.accentDark, stage });
+  async function mount(args: Pick<MountArgs, "kind" | "html" | "style" | "topHtml" | "topStyle" | "resetFlags">): Promise<void> {
+    await page.evaluate(mountInPage, {
+      ...args,
+      id: overlayId,
+      armedBg: theme.accentDark,
+      restartConfirm: labels[lang].restartConfirm,
+      restarting: labels[lang].restarting,
+      stage,
+    });
   }
 
   async function paintBar(): Promise<void> {
@@ -840,6 +970,7 @@ export async function createPresenter(page: Page, opts: PresenterOptions = {}): 
     refreshActor();
     const model: BarModel = {
       theme,
+      labels: labels[lang],
       overlayId,
       step,
       caption: pick(liveCaption, lang),
@@ -872,14 +1003,15 @@ export async function createPresenter(page: Page, opts: PresenterOptions = {}): 
     });
   }
 
-  async function paintFailBar(message: string, retrying: boolean): Promise<void> {
+  async function paintFailBar(failure: Caption, retrying: boolean): Promise<void> {
     barShown = true;
     await mount({
       kind: "fail",
       html: renderFailBar({
+        labels: labels[lang],
         step,
         caption: pick(liveCaption, lang),
-        message,
+        message: pick(failure, lang),
         retrying,
         contexts,
         activeIndex: activeContextIndex(),
@@ -1018,9 +1150,9 @@ export async function createPresenter(page: Page, opts: PresenterOptions = {}): 
       .catch(() => {});
   }
 
-  async function showCard(title: Caption, subtitle: Caption | undefined, points: readonly Caption[], nextLabel: () => string) {
+  async function showCard(title: Caption, subtitle: Caption | undefined, points: readonly Caption[], advance: "start" | "endDemo") {
     const repaint = () =>
-      paintCard(pick(title, lang), pick(subtitle, lang), points.map((p) => pick(p, lang)), nextLabel());
+      paintCard(pick(title, lang), pick(subtitle, lang), points.map((p) => pick(p, lang)), labels[lang][advance]);
     await repaint();
     await waitForAdvance(repaint, gateIntro);
     await clearOverlay();
@@ -1055,8 +1187,8 @@ export async function createPresenter(page: Page, opts: PresenterOptions = {}): 
     }
   }
 
-  async function beatFailed(message: string): Promise<"retry" | "skip"> {
-    console.error(`[presenter] beat ${step} FAILED — ${pick(liveCaption, lang)} — ${message}`);
+  async function beatFailed(message: Caption): Promise<"retry" | "skip"> {
+    console.error(`[presenter] beat ${step} FAILED — ${pick(liveCaption, lang)} — ${pick(message, lang)}`);
     const chosen = (c: "retry" | "skip"): "retry" | "skip" => {
       console.error(`[presenter] beat ${step} ${c === "retry" ? "retrying" : "SKIPPED"}`);
       return c;
@@ -1092,7 +1224,7 @@ export async function createPresenter(page: Page, opts: PresenterOptions = {}): 
     }
   }
 
-  async function beatRetrying(message: string): Promise<void> {
+  async function beatRetrying(message: Caption): Promise<void> {
     const repaint = () => paintFailBar(message, true);
     liveRepaint = repaint;
     await repaint().catch(() => {});
@@ -1129,11 +1261,11 @@ export async function createPresenter(page: Page, opts: PresenterOptions = {}): 
       await clearOverlay();
     },
 
-    title: (title, subtitle) => showCard(title, subtitle, [], () => "▶ Start"),
+    title: (title, subtitle) => showCard(title, subtitle, [], "start"),
 
-    closing: (title, subtitle) => showCard(title, subtitle, [], () => (lang === "en" ? "■ End demo" : "■ Demo beenden")),
+    closing: (title, subtitle) => showCard(title, subtitle, [], "endDemo"),
 
-    agenda: (title, subtitle, points) => showCard(title, subtitle, points, () => "▶ Start"),
+    agenda: (title, subtitle, points) => showCard(title, subtitle, points, "start"),
 
     beatFailed,
 

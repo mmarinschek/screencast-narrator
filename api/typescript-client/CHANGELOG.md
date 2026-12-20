@@ -1,6 +1,34 @@
 # Changelog (TypeScript client)
 
+## 0.6.3
+
+Releases 0.6.1 and 0.6.2 were tagged on a line of work without the presenter port: they
+contain the first version of the labels feature, the dependency pins (vitest 5.x,
+`@types/node` 24) and the CI browser install. 0.6.3 joins both lines: the presenter port
+and the recorder fixes, listed below under 0.6.0 and 0.6.1, are released here together
+with the labels feature.
+
+### Added
+
+- Presenter option `labels`, interface `PresenterLabels` and `DEFAULT_LABELS` (`en`, `de`):
+  every text of the top bar, the bottom bar, the drawer, the failure bar and the title,
+  agenda and closing cards comes from the labels of the current language and switches
+  with the EN/DE button. Details: [docs/presenter.md](../../docs/presenter.md).
+- Label keys for the controls of the presenter port: `endDemo`, `ready`, `stepRunning`,
+  `fastForward`, `goToStep`, `goToStepHint`, `stepSelect`, `stepSelectHint`, `newTab`,
+  `beatFailedAt`, `retryingAt`.
+
+### Changed
+
+- `beatFailed(message)` and `beatRetrying(message)` accept a `Caption` (a string or
+  `{ en, de }`) and show it in the current language. A plain string works as before.
+- Default labels: Pause reads "▮▮ Pause" in both languages, as in the presenter port
+  (the labels of 0.6.1 and 0.6.2 had "⏸ Pause", which minimal Linux font stacks render
+  as a box).
+
 ## 0.6.1
+
+Written on the presenter-port line; released with 0.6.3.
 
 ### Fixed
 
