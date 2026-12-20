@@ -83,13 +83,16 @@ def test_retry_on_rate_limit_gives_up_after_max_attempts(monkeypatch: pytest.Mon
 def _run_cli(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> dict:
     captured: dict = {}
 
-    def fake_process(target_dir, tts_backend_factory=None, offline=False, debug_overlay=None, font_size=None):
+    def fake_process(
+        target_dir, tts_backend_factory=None, offline=False, debug_overlay=None, font_size=None, pronunciations_file=None
+    ):
         captured.update(
             target_dir=target_dir,
             tts_backend_factory=tts_backend_factory,
             offline=offline,
             debug_overlay=debug_overlay,
             font_size=font_size,
+            pronunciations_file=pronunciations_file,
         )
 
     monkeypatch.setattr("screencast_narrator.merge.process", fake_process)
@@ -104,7 +107,13 @@ def test_cli_defaults_to_no_backend_factory(monkeypatch: pytest.MonkeyPatch) -> 
     assert captured["offline"] is False
     assert captured["debug_overlay"] is None
     assert captured["font_size"] is None
+    assert captured["pronunciations_file"] is None
     assert captured["target_dir"] == Path("recording-dir")
+
+
+def test_cli_passes_the_pronunciations_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured = _run_cli(monkeypatch, ["--pronunciations", "spoken.json"])
+    assert captured["pronunciations_file"] == Path("spoken.json")
 
 
 def test_cli_selects_edge_backend_with_language(monkeypatch: pytest.MonkeyPatch) -> None:
