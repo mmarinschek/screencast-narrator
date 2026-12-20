@@ -25,7 +25,7 @@ jobs:
           python-version: "3.12"
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - name: Install dependencies
         run: |
           make sync-common
@@ -33,7 +33,7 @@ jobs:
           pip install -e ".[dev,e2e]"
           pip install playwright
           playwright install chromium --with-deps
-          cd api/typescript-client && npm install && cd ../..
+          cd api/typescript-client && npm install && npx playwright install chromium --with-deps && cd ../..
           npm install --no-save playwright
           npx playwright install chromium
       - name: Run e2e tests
